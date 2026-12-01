@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contract Analyzer</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e6eb;
+    --accent: #2f5bea; --accent-soft: #e8eefe; --ok: #1f7a4d; --ok-soft: #e3f4ea;
+    --warn: #9a5b00; --warn-soft: #fdf0dc; --bad: #b42318; --bad-soft: #fde8e6; --chip: #eef0f3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111418; --panel: #191d23; --text: #e6e9ee; --muted: #9aa5b4; --line: #2a3039;
+      --accent: #7c9cff; --accent-soft: #1f2a4d; --ok: #5cc98f; --ok-soft: #173326;
+      --warn: #f0b35a; --warn-soft: #3a2a12; --bad: #ff8a80; --bad-soft: #3d1c1a; --chip: #232932;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 24px 80px; }
+  h1 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 17px; margin: 0; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .banner { padding: 12px 16px; border-radius: 10px; margin-bottom: 16px; background: var(--bad-soft); color: var(--bad); }
+  .banner.info { background: var(--accent-soft); color: var(--accent); }
+  input[type=password] { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); width: 160px; }
+  .hidden { display: none !important; }
+
+  #drop { border: 2px dashed var(--line); border-radius: 12px; padding: 36px 20px; text-align: center; transition: .15s; cursor: pointer; }
+  #drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  #drop strong { display: block; font-size: 16px; margin-bottom: 4px; }
+  #drop span { color: var(--muted); }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .spread { justify-content: space-between; }
+  button { font: inherit; border: 0; border-radius: 8px; padding: 9px 16px; cursor: pointer; background: var(--accent); color: #fff; font-weight: 600; }
+  button.ghost { background: var(--chip); color: var(--text); font-weight: 500; }
+  button:disabled { opacity: .5; cursor: default; }
+  select, input[type=search] { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  label.inline { color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  #picked { margin-top: 14px; color: var(--muted); }
+
+  .bar { height: 8px; background: var(--chip); border-radius: 99px; overflow: hidden; margin: 12px 0 6px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .meta { color: var(--muted); font-size: 13px; }
+  #feed { margin-top: 12px; max-height: 220px; overflow: auto; font-size: 13px; border-top: 1px solid var(--line); }
+  #feed div { padding: 6px 0; border-bottom: 1px solid var(--line); display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+  #feed .fname { font-weight: 500; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .stat b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 13px; }
+
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; background: var(--chip); color: var(--muted); white-space: nowrap; }
+  .chip.ok { background: var(--ok-soft); color: var(--ok); }
+  .chip.warn { background: var(--warn-soft); color: var(--warn); }
+  .chip.bad { background: var(--bad-soft); color: var(--bad); }
+  .chip.accent { background: var(--accent-soft); color: var(--accent); }
+
+  .cust h2 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .aliases { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  ol.timeline { list-style: none; margin: 14px 0 0; padding: 0; }
+  ol.timeline li { display: grid; grid-template-columns: 34px 104px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .seq { width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-size: 13px; font-weight: 600; }
+  .date { font-variant-numeric: tabular-nums; color: var(--muted); padding-top: 2px; }
+  .title { font-weight: 500; }
+  .sub2 { color: var(--muted); font-size: 13px; margin-top: 2px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .note { color: var(--warn); font-size: 13px; margin-top: 4px; }
+  .others { margin-top: 12px; font-size: 13px; color: var(--muted); }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 10px; }
+  details p { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; border-top: 0; }
+  ul.flags { margin: 10px 0 0; padding-left: 18px; font-size: 14px; }
+  ul.flags li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Contract Analyzer</h1>
+  <p class="sub">Upload a folder of customer files. Each file is read by the agent, then every client's contracts are listed in order.</p>
+
+  <div id="wakeBanner" class="banner info hidden">Waking up the server. It sleeps when idle and takes up to a minute to start…</div>
+  <div id="keyBanner" class="banner hidden">The server has no API key. Locally, paste it into <code>code/env/.env</code> as <code>ANTHROPIC_API_KEY=…</code>, then reload this page.</div>
+
+  <section class="panel" id="uploadPanel">
+    <div id="drop">
+      <strong>Drop your uploads folder here</strong>
+      <span>or click to choose a folder · PDF, Word and Excel files are read; everything else is skipped</span>
+    </div>
+    <input type="file" id="folderInput" webkitdirectory multiple class="hidden">
+    <div id="picked"></div>
+    <div class="row spread" style="margin-top:16px">
+      <span class="meta">Files are read by several agents in parallel.</span>
+      <div class="row">
+        <label class="inline hidden" id="codeRow">Access code <input type="password" id="code" autocomplete="off"></label>
+        <button id="go" disabled>Analyze</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel hidden" id="progressPanel">
+    <div class="row spread"><h2 id="phase">Uploading…</h2><span class="meta" id="clock"></span></div>
+    <div class="bar"><div id="barFill"></div></div>
+    <div class="meta" id="counts"></div>
+    <div id="feed"></div>
+  </section>
+
+  <div id="errorBox" class="banner hidden"></div>
+
+  <section id="results" class="hidden">
+    <div class="stats" id="stats"></div>
+    <div class="row spread" style="margin-bottom:16px">
+      <input type="search" id="search" placeholder="Filter clients…" style="flex:1; max-width:360px">
+      <div class="row">
+        <button class="ghost" id="download">Download JSON</button>
+        <button class="ghost" id="again">Analyze another folder</button>
+      </div>
+    </div>
+    <section class="panel hidden" id="flagsPanel"><h2>Needs a human look</h2><ul class="flags" id="flags"></ul></section>
+    <div id="customers"></div>
+    <section class="panel"><details><summary>Every uploaded file</summary><div id="filesTable"></div></details></section>
+  </section>
+</main>
+
+<script>window.CONTRACTS_API = ""; /* set when the page is hosted apart from the API */</script>
+<script>
+const API = (window.CONTRACTS_API || "").replace(/\/$/, "");
+const authHeaders = () => ({ "X-Access-Code": localStorage.getItem("accessCode") || "" });
+const DOC_EXT = /\.(pdf|docx|xlsx)$/i;
+const TYPE_LABEL = {
+  msa: "MSA", enterprise_agreement: "Enterprise Agreement", order_form: "Order Form",
+  renewal_order_form: "Renewal", amendment: "Amendment", sow: "SOW", nda: "NDA",
+  other_agreement: "Agreement", invoice: "Invoice", purchase_order: "Purchase Order",
+  insurance_certificate: "Insurance Cert", vendor_form: "Vendor Form", notes: "Notes",
+  pricing_worksheet: "Pricing Sheet", other_non_contract: "Other",
+};
+const STATUS = {
+  fully_executed: ["Signed", "ok"], partially_signed: ["Partly signed", "warn"],
+  unsigned: ["Unsigned", "warn"], draft: ["Draft", "warn"], unknown: ["Status unclear", ""],
+};
+const PHASE = { parsing: "Parsing files to text…", reading: "Agent is reading each file…", grouping: "Grouping documents by client…" };
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pretty = (f) => f.replaceAll("__", " / ");
+let picked = [];   // [{file, path}]
+let lastResult = null;
+
+// Check the server (a sleeping free host can take a while to answer the first request).
+const wakeTimer = setTimeout(() => $("wakeBanner").classList.remove("hidden"), 2500);
+const serverReady = fetch(`${API}/api/status`).then(r => r.json()).then(s => {
+  clearTimeout(wakeTimer);
+  $("wakeBanner").classList.add("hidden");
+  $("keyBanner").classList.toggle("hidden", s.api_key);
+  $("codeRow").classList.toggle("hidden", !s.access_code_required);
+  $("code").value = localStorage.getItem("accessCode") || "";
+}).catch(() => {
+  clearTimeout(wakeTimer);
+  $("wakeBanner").classList.add("hidden");
+  fail("Can't reach the analysis server. Try again in a minute.");
+});
+
+// ---------- choosing a folder ----------
+function setPicked(items) {
+  const docs = items.filter(i => DOC_EXT.test(i.path) && !/(^|\/)(\.|__MACOSX)/.test(i.path));
+  picked = docs;
+  const skipped = items.length - docs.length;
+  const folders = new Set(docs.map(d => d.path.split("/").slice(1, -1)[0]).filter(Boolean));
+  $("picked").innerHTML = docs.length
+    ? `<b>${docs.length}</b> documents ready from ${folders.size || 1} folder${folders.size === 1 ? "" : "s"}` + (skipped ? ` · ${skipped} other files skipped` : "")
+    : "No PDF, Word or Excel files in that selection.";
+  $("go").disabled = !docs.length;
+}
+$("drop").onclick = () => $("folderInput").click();
+$("folderInput").onchange = (e) => setPicked([...e.target.files].map(f => ({ file: f, path: f.webkitRelativePath || f.name })));
+$("drop").ondragover = (e) => { e.preventDefault(); $("drop").classList.add("over"); };
+$("drop").ondragleave = () => $("drop").classList.remove("over");
+$("drop").ondrop = async (e) => {
+  e.preventDefault(); $("drop").classList.remove("over");
+  const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry()).filter(Boolean);
+  const out = [];
+  async function walk(entry, prefix) {
+    if (entry.isFile) {
+      const file = await new Promise((res, rej) => entry.file(res, rej));
+      out.push({ file, path: prefix + entry.name });
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      let batch;
+      do {   // readEntries returns at most ~100 entries per call
+        batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+        for (const child of batch) await walk(child, prefix + entry.name + "/");
+      } while (batch.length);
+    }
+  }
+  for (const entry of entries) await walk(entry, "");
+  setPicked(out);
+};
+
+// ---------- running a job ----------
+$("go").onclick = async () => {
+  $("go").disabled = true;
+  $("errorBox").classList.add("hidden");
+  $("results").classList.add("hidden");
+  $("uploadPanel").classList.add("hidden");
+  $("progressPanel").classList.remove("hidden");
+  $("feed").innerHTML = ""; $("barFill").style.width = "0";
+  $("phase").textContent = `Uploading ${picked.length} files…`;
+
+  const form = new FormData();
+  picked.forEach(p => form.append("files", p.file, p.file.name));
+  form.append("paths", JSON.stringify(picked.map(p => p.path)));
+
+  localStorage.setItem("accessCode", $("code").value.trim());
+  let res, body;
+  try {
+    res = await fetch(`${API}/api/jobs`, { method: "POST", body: form, headers: authHeaders() });
+    body = await res.json();
+  } catch { return fail("Upload failed. Check your connection and try again."); }
+  if (!res.ok) return fail(body.detail || "Upload failed");
+  localStorage.setItem("job", body.job_id);  // so a reload can pick the job back up
+  poll(body.job_id, 0);
+};
+
+function showProgress() {
+  $("uploadPanel").classList.add("hidden");
+  $("results").classList.add("hidden");
+  $("progressPanel").classList.remove("hidden");
+  $("feed").innerHTML = "";
+}
+
+// After a reload, reattach to the job that was running (or show its results).
+(async () => {
+  const id = localStorage.getItem("job");
+  if (!id) return;
+  await serverReady;
+  const res = await fetch(`${API}/api/jobs/${id}?since=0`, { headers: authHeaders() }).catch(() => null);
+  if (!res || !res.ok) return localStorage.removeItem("job");  // server restarted; job is gone
+  showProgress();
+  poll(id, 0);
+})();
+
+async function poll(id, since) {
+  let job;
+  try {
+    const res = await fetch(`${API}/api/jobs/${id}?since=${since}`, { headers: authHeaders() });
+    if (res.status === 404) return fail("This run is no longer on the server (it restarted). Please upload again.");
+    job = await res.json();
+  } catch { return setTimeout(() => poll(id, since), 1500); }
+
+  $("phase").textContent = job.phase === "reading" && job.workers
+    ? `${job.workers} agents reading files in parallel…` : (PHASE[job.phase] || job.phase);
+  $("barFill").style.width = job.total ? `${(100 * job.done / job.total).toFixed(1)}%` : "0";
+  $("counts").textContent = `${job.done} of ${job.total} files read`;
+  $("clock").textContent = `${job.elapsed}s`;
+  for (const ev of job.events) addFeed(ev);
+
+  if (job.status === "error") return fail(job.error);
+  if (job.status === "done") return showResults(job.result, job.elapsed);
+  setTimeout(() => poll(id, since + job.events.length), 700);
+}
+
+function addFeed(ev) {
+  const row = document.createElement("div");
+  const docs = ev.documents.map(d =>
+    `<span class="chip ${d.is_contract ? "accent" : ""}">${esc(TYPE_LABEL[d.doc_type] || d.doc_type)}${d.customer ? " · " + esc(d.customer) : ""}</span>`).join(" ");
+  row.innerHTML = `<span class="fname">${esc(pretty(ev.file))}</span> ${docs || `<span class="chip bad">${esc(ev.notes || "unreadable")}</span>`}` +
+    (ev.cached ? ` <span class="chip">cached</span>` : "");
+  $("feed").prepend(row);
+}
+
+function fail(msg) {
+  localStorage.removeItem("job");
+  $("progressPanel").classList.add("hidden");
+  $("uploadPanel").classList.remove("hidden");
+  $("go").disabled = !picked.length;
+  $("errorBox").textContent = msg;
+  $("errorBox").classList.remove("hidden");
+}
+
+// ---------- results ----------
+function showResults(result, elapsed) {
+  lastResult = result;
+  $("progressPanel").classList.add("hidden");
+  $("results").classList.remove("hidden");
+
+  const { customers, files, documents } = result;
+  const contracts = customers.reduce((n, c) => n + c.contracts_in_order.length, 0);
+  const nonContracts = documents.filter(d => !d.is_contract).length;
+  const unreadable = files.filter(f => !f.readable);
+
+  const flags = [];
+  for (const f of unreadable) flags.push([f.file, f.notes || "Could not be read"]);
+  for (const d of documents) if (d.filename_mismatch) flags.push([d.file, d.filename_mismatch]);
+  for (const f of files) if (f.duplicate_of) flags.push([f.file, `Exact copy of ${pretty(f.duplicate_of)}`]);
+  for (const d of documents) if (d.is_contract && ["draft", "unsigned", "partially_signed"].includes(d.execution_status))
+    flags.push([d.file, `${d.title} is ${STATUS[d.execution_status][0].toLowerCase()}`]);
+
+  $("stats").innerHTML = [
+    [customers.length, "clients"], [contracts, "contracts, in order"],
+    [nonContracts, "non-contract documents"], [flags.length, "items to review"], [`${elapsed}s`, "total time"],
+  ].map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join("");
+
+  $("flagsPanel").classList.toggle("hidden", !flags.length);
+  $("flags").innerHTML = flags.map(([f, m]) => `<li><b>${esc(pretty(f))}</b>: ${esc(m)}</li>`).join("");
+
+  renderCustomers("");
+  const customerOf = {};
+  for (const c of customers) for (const d of [...c.contracts_in_order, ...c.non_contracts, ...c.duplicates]) customerOf[d.id] = c.customer;
+  $("filesTable").innerHTML = `<table><tr><th>File</th><th>Client</th><th>Contract?</th><th>Type</th></tr>` +
+    files.flatMap(f => {
+      const ds = documents.filter(d => d.file === f.file);
+      if (!f.readable || !ds.length) return [`<tr><td>${esc(pretty(f.file))}</td><td>—</td><td><span class="chip bad">unreadable</span></td><td>${esc(f.notes)}</td></tr>`];
+      return ds.map(d => `<tr><td>${esc(pretty(f.file))}${ds.length > 1 ? ` <span class="meta">(p. ${esc(d.pages)})</span>` : ""}</td>
+        <td>${esc(customerOf[d.id] || "—")}</td><td>${d.is_contract ? "Yes" : "No"}</td><td>${esc(TYPE_LABEL[d.doc_type] || d.doc_type)}</td></tr>`);
+    }).join("") + `</table>`;
+}
+
+function renderCustomers(q) {
+  q = q.trim().toLowerCase();
+  const list = lastResult.customers.filter(c => !q || c.customer.toLowerCase().includes(q) || c.aliases.some(a => a.toLowerCase().includes(q)));
+  $("customers").innerHTML = list.map(c => `
+    <section class="panel cust">
+      <h2>${esc(c.customer)} <span class="chip">${c.contracts_in_order.length} contract${c.contracts_in_order.length === 1 ? "" : "s"}</span></h2>
+      ${c.aliases.length ? `<div class="aliases">Also appears as: ${c.aliases.map(esc).join(", ")}</div>` : ""}
+      ${c.contracts_in_order.length ? `<ol class="timeline">${c.contracts_in_order.map(d => {
+        const [label, tone] = STATUS[d.execution_status] || [d.execution_status, ""];
+        return `<li>
+          <div class="seq">${d.seq}</div>
+          <div class="date">${esc(d.effective_date || "date unknown")}</div>
+          <div>
+            <div class="title">${esc(d.title)}</div>
+            <div class="sub2">
+              <span class="chip accent">${esc(TYPE_LABEL[d.doc_type] || d.doc_type)}</span>
+              ${d.document_number ? `<span class="chip">${esc(d.document_number)}</span>` : ""}
+              <span class="chip ${tone}">${esc(label)}</span>
+              <span>${esc(pretty(d.file))}</span>
+            </div>
+            ${d.filename_mismatch ? `<div class="note">⚠ ${esc(d.filename_mismatch)}</div>` : ""}
+          </div></li>`; }).join("")}</ol>` : `<p class="meta">No contracts found for this client.</p>`}
+      ${c.non_contracts.length ? `<div class="others">Other files: ${c.non_contracts.map(d => `${esc(pretty(d.file))} <span class="chip">${esc(TYPE_LABEL[d.doc_type] || d.doc_type)}</span>`).join(" · ")}</div>` : ""}
+      <details><summary>Why these files are grouped together</summary><p>${esc(c.grouping_reasoning)}</p></details>
+    </section>`).join("") || `<p class="meta">No clients match.</p>`;
+}
+
+$("search").oninput = (e) => renderCustomers(e.target.value);
+$("again").onclick = () => { localStorage.removeItem("job"); $("results").classList.add("hidden"); $("uploadPanel").classList.remove("hidden"); $("go").disabled = !picked.length; };
+$("download").onclick = () => {
+  const blob = new Blob([JSON.stringify(lastResult, null, 2)], { type: "application/json" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "contracts.json" });
+  a.click();
+};
+</script>
+</body>
+</html>

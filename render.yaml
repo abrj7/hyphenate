@@ -1,0 +1,20 @@
+# Render blueprint: New > Blueprint > pick this repo. Render asks for the two secrets below.
+services:
+  - type: web
+    name: hyphenate
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m web.server
+    healthCheckPath: /api/status
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.7
+      - key: HOST
+        value: 0.0.0.0
+      - key: ALLOWED_ORIGINS
+        value: https://abdullahr.com,https://www.abdullahr.com,https://abrj7.github.io
+      - key: ANTHROPIC_API_KEY
+        sync: false   # secret: entered in the Render dashboard, never committed
+      - key: ACCESS_CODE
+        sync: false   # secret: the code you give people so they can use the demo
